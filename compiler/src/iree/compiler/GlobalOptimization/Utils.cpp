@@ -168,4 +168,36 @@ Value sumReduceDimensionSubset(ImplicitLocOpBuilder &rewriter, Value val,
       .getResult(0);
 }
 
+FailureOr<BroadcastProducer> matchBroadcastProducer(Value value) {
+  Operation *op = value.getDefiningOp();
+  if (!op) {
+    return failure();
+  }
+  if (auto broadcastOp = dyn_cast<linalg::BroadcastOp>(op)) {
+    return BroadcastProducer{broadcastOp.getInput(),
+                             broadcastOp.getIndexingMapsArray()[0]};
+  }
+  auto genericOp = dyn_cast<linalg::GenericOp>(op);
+  if (!genericOp || !genericOp.hasPureTensorSemantics() ||
+      genericOp.getNumDpsInputs() != 1 || genericOp.getNumDpsInits() != 1 ||
+      genericOp.getNumParallelLoops() != genericOp.getNumLoops()) {
+    return failure();
+  }
+  Block *body = genericOp.getBody();
+  auto yieldOp = cast<linalg::YieldOp>(body->getTerminator());
+  if (yieldOp.getNumOperands() != 1 ||
+      yieldOp.getOperand(0) != body->getArgument(0)) {
+    return failure();
+  }
+  AffineMap inputMap = genericOp.getIndexingMapsArray()[0];
+  AffineMap outputMap = genericOp.getIndexingMapsArray()[1];
+  if (!inputMap.isProjectedPermutation() || !outputMap.isPermutation() ||
+      inputMap.getNumResults() == inputMap.getNumDims()) {
+    return failure();
+  }
+  // Take result indices to iteration indices, then to input indices.
+  return BroadcastProducer{genericOp.getDpsInputs()[0],
+                           inputMap.compose(inversePermutation(outputMap))};
+}
+
 } // namespace mlir::iree_compiler::GlobalOptimization

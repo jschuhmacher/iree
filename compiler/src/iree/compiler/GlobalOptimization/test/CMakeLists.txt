@@ -31,6 +31,7 @@ iree_lit_test_suite(
     "early_data_tiling_fallback.mlir"
     "early_data_tiling_invalid.mlir"
     "expand_tensor_shapes.mlir"
+    "fold_broadcast_into_attention.mlir"
     "fold_broadcast_into_batch_matmul.mlir"
     "fold_broadcast_into_batch_matmul_pipeline.mlir"
     "fold_broadcast_into_batch_matmul_stages.mlir"

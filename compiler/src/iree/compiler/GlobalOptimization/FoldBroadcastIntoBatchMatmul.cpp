@@ -25,6 +25,7 @@
 
 #include "iree/compiler/Dialect/LinalgExt/IR/LinalgExtOps.h"
 #include "iree/compiler/GlobalOptimization/Passes.h"
+#include "iree/compiler/GlobalOptimization/Utils.h"
 #include "llvm/ADT/SmallBitVector.h"
 #include "mlir/Dialect/Linalg/IR/Linalg.h"
 #include "mlir/Dialect/Linalg/Transforms/Transforms.h"
@@ -41,47 +42,6 @@ namespace mlir::iree_compiler::GlobalOptimization {
 using IREE::LinalgExt::DequantizeAffineOp;
 
 namespace {
-
-/// A producer that only moves data: its result reads `source` through `map`,
-/// which takes result indices to source indices and drops at least one dim.
-struct BroadcastProducer {
-  Value source;
-  AffineMap map;
-};
-
-/// Matches `value` as the result of a `linalg.broadcast`, or of a generic that
-/// only broadcasts (and possibly permutes) its single input.
-static FailureOr<BroadcastProducer> matchBroadcastProducer(Value value) {
-  Operation *op = value.getDefiningOp();
-  if (!op) {
-    return failure();
-  }
-  if (auto broadcastOp = dyn_cast<linalg::BroadcastOp>(op)) {
-    return BroadcastProducer{broadcastOp.getInput(),
-                             broadcastOp.getIndexingMapsArray()[0]};
-  }
-  auto genericOp = dyn_cast<linalg::GenericOp>(op);
-  if (!genericOp || !genericOp.hasPureTensorSemantics() ||
-      genericOp.getNumDpsInputs() != 1 || genericOp.getNumDpsInits() != 1 ||
-      genericOp.getNumParallelLoops() != genericOp.getNumLoops()) {
-    return failure();
-  }
-  Block *body = genericOp.getBody();
-  auto yieldOp = cast<linalg::YieldOp>(body->getTerminator());
-  if (yieldOp.getNumOperands() != 1 ||
-      yieldOp.getOperand(0) != body->getArgument(0)) {
-    return failure();
-  }
-  AffineMap inputMap = genericOp.getIndexingMapsArray()[0];
-  AffineMap outputMap = genericOp.getIndexingMapsArray()[1];
-  if (!inputMap.isProjectedPermutation() || !outputMap.isPermutation() ||
-      inputMap.getNumResults() == inputMap.getNumDims()) {
-    return failure();
-  }
-  // Take result indices to iteration indices, then to input indices.
-  return BroadcastProducer{genericOp.getDpsInputs()[0],
-                           inputMap.compose(inversePermutation(outputMap))};
-}
 
 /// A contraction input whose data movement folds into the contraction map:
 /// the contraction reads `source` through `map` (operand indices to source

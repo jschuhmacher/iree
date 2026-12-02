@@ -9,6 +9,8 @@
 #include <optional>
 
 #include "iree/compiler/Dialect/Encoding/IR/EncodingOps.h"
+#include "mlir/IR/AffineMap.h"
+#include "mlir/Support/LLVM.h"
 
 namespace mlir {
 class Type;
@@ -47,6 +49,17 @@ Value createGenericElementwiseCastOp(
     OpBuilder &builder, Location loc, Value input, CastOpInterface castOp,
     ArrayRef<NamedAttribute> attrs,
     std::optional<IREE::Encoding::EncodingAttr> encoding = std::nullopt);
+
+/// A producer that only moves data: its result reads `source` through `map`,
+/// which takes result indices to source indices and drops at least one dim.
+struct BroadcastProducer {
+  Value source;
+  AffineMap map;
+};
+
+/// Matches `value` as the result of a `linalg.broadcast`, or of a generic that
+/// only broadcasts (and possibly permutes) its single input.
+FailureOr<BroadcastProducer> matchBroadcastProducer(Value value);
 
 // Reduce the input value along the reduction dimensions.
 Value sumReduceDimensionSubset(ImplicitLocOpBuilder &rewriter, Value val,

@@ -214,7 +214,11 @@ void buildGlobalOptimizationPassPipeline(
       // transposed and broadcast operand reaches the fold as a single
       // producer. The contraction then reads its operands at their native
       // rank and consumes its dequantize producers directly.
-      .addPass(createFoldBroadcastIntoBatchMatmulPass);
+      .addPass(createFoldBroadcastIntoBatchMatmulPass)
+      // Fold key and value heads that were repeated for each query head into
+      // grouped-query attention, before dispatch formation fuses the repeats
+      // into their producers.
+      .addPass(createFoldBroadcastIntoAttentionPass);
   // Pack sub-byte constants between propagation, which moves reshapes onto the
   // i8 values, and the QDQ rewrite, so the integer contraction reads the packed
   // storage. Without hoisting and const-eval, the packing would run at runtime.

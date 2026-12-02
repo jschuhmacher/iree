@@ -83,6 +83,7 @@ iree_cc_library(
     "EarlyDataTiling.cpp"
     "EraseUnusedLinalgOperands.cpp"
     "ExpandTensorShapes.cpp"
+    "FoldBroadcastIntoAttention.cpp"
     "FoldBroadcastIntoBatchMatmul.cpp"
     "FuseDequantizationMatmul.cpp"
     "GeneralizeLinalgNamedOps.cpp"

@@ -160,6 +160,26 @@ def ExpandTensorShapesPass :
   let summary = "Expands tensor shape dimensions into SSA values across the program.";
 }
 
+def FoldBroadcastIntoAttentionPass :
+    InterfacePass<"iree-global-opt-fold-broadcast-into-attention", "mlir::FunctionOpInterface"> {
+  let summary =
+      "Folds broadcasts that repeat attention keys and values into its indexing maps.";
+  let description = [{
+    Rewrites `iree_linalg_ext.attention` whose key and value are broadcasts
+    that repeat them along the same batch dims, possibly collapsed into a
+    larger batch dim, into attention over the broadcasts' sources. A collapse
+    is first propagated by expanding the attention through it. The repeated
+    dims then index the query and output but not the key and value, so every
+    query in a group reads the same key and value elements. This recovers
+    grouped-query attention from frontends that repeat key and value heads for
+    each query head.
+  }];
+  let dependentDialects = [
+    "IREE::LinalgExt::IREELinalgExtDialect",
+    "tensor::TensorDialect",
+  ];
+}
+
 def FoldBroadcastIntoBatchMatmulPass :
     InterfacePass<"iree-global-opt-fold-broadcast-into-batch-matmul", "mlir::FunctionOpInterface"> {
   let summary =
