@@ -2241,8 +2241,9 @@ static void boundAttentionTileForUnfusedPack(
 struct AttentionVectorTiles {
   SmallVector<int64_t> tiles;
   std::optional<int64_t> headChunk;
-  // The dimension that carries the query rows of a step.
-  int64_t rowDim;
+  // The dimension that carries the query rows of a step, if the attention has
+  // query rows; without one, every step computes a single query.
+  std::optional<int64_t> rowDim;
 };
 
 /// The rows, keys and head chunk of one online attention step.
@@ -2625,8 +2626,10 @@ static LogicalResult setRootConfig(mlir::FunctionOpInterface entryPointFn,
     // A workgroup takes two steps of rows. Each step already shares the key
     // and value loads across its rows, and many small workgroups balance
     // better across cores of different speeds than a few large ones.
-    int64_t &rowDistTile = distTileSizes[headTiles->rowDim];
-    rowDistTile = std::min(rowDistTile, 2 * vecTileSizes[headTiles->rowDim]);
+    if (std::optional<int64_t> rowDim = headTiles->rowDim) {
+      int64_t &rowDistTile = distTileSizes[*rowDim];
+      rowDistTile = std::min(rowDistTile, 2 * vecTileSizes[*rowDim]);
+    }
   } else {
     limitGenericAttentionVectorTiles(attnOp, opInfo, targetAttr,
                                      vecTileSizeBounds, vecTileSizes);

@@ -1500,6 +1500,7 @@ func.func @attention_whole_heads_without_query_rows(%query: tensor<8x256xf32>, %
 //      CHECK: #[[CONFIG:.+]] = #iree_cpu.lowering_config<distribution = [1, 256, 0, 0], vector_common_parallel = [1, 256, 0, 0], vector_reduction = [0, 0, 256, 8]>
 //      CHECK: func.func @attention_whole_heads_without_query_rows
 //      CHECK:   iree_linalg_ext.online_attention
+//  CHECK-NOT:     decomposition_config
 // CHECK-SAME:     lowering_config = #[[CONFIG]]
 
 // -----
