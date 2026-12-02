@@ -2382,11 +2382,10 @@ static std::optional<AttentionVectorTiles> getWholeHeadAttentionVectorTiles(
   int64_t maxContractionElements =
       (getMaxVectorSizeForLargeVectorCheck(targetAttr) - 1) / kF32Bytes;
   // Each query row of a step brings its query and its f32 accumulator.
-  int64_t bytesPerRow =
-      *keyHead * IREE::Util::getTypeBitWidth(
-                     getElementTypeOrSelf(attnOp.getQuery().getType())) /
-          8 +
-      *valueHead * kF32Bytes;
+  int64_t queryElementBytes = IREE::Util::getTypeBitWidth(getElementTypeOrSelf(
+                                  attnOp.getQuery().getType())) /
+                              8;
+  int64_t bytesPerRow = *keyHead * queryElementBytes + *valueHead * kF32Bytes;
   int64_t accumulatorRows =
       std::min(floorPowerOf2(maxContractionElements / *valueHead),
                floorPowerOf2(kConservativeL1Bytes / 4 / bytesPerRow));
