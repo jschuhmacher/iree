@@ -20,10 +20,8 @@ func.func @masked_contract_acc_unit_dim_not_first(
 }
 // CHECK-LABEL: func.func @masked_contract_acc_unit_dim_not_first
 //       CHECK:   %[[MASK:.+]] = vector.shape_cast %{{.+}} to vector<4x8xi1>
-//       CHECK:   vector.mask %[[MASK]] {
-//  CHECK-NEXT:     vector.contract
-//  CHECK-SAME:       : vector<8xf32>, vector<4x8xf32> into vector<4xf32>
-//  CHECK-NEXT:   } : vector<4x8xi1> -> vector<4xf32>
+//       CHECK:   vector.mask %[[MASK]] { vector.contract
+//  CHECK-SAME:     : vector<8xf32>, vector<4x8xf32> into vector<4xf32> } : vector<4x8xi1> -> vector<4xf32>
 
 // -----
 
@@ -47,7 +45,5 @@ func.func @masked_contract_acc_unit_dim_first(
 // CHECK-LABEL: func.func @masked_contract_acc_unit_dim_first
 //   CHECK-NOT:   vector.transpose
 //       CHECK:   %[[MASK:.+]] = vector.shape_cast %{{.+}} : vector<1x4x8xi1> to vector<4x8xi1>
-//       CHECK:   vector.mask %[[MASK]] {
-//  CHECK-NEXT:     vector.contract
-//  CHECK-SAME:       : vector<8xf32>, vector<4x8xf32> into vector<4xf32>
-//  CHECK-NEXT:   } : vector<4x8xi1> -> vector<4xf32>
+//       CHECK:   vector.mask %[[MASK]] { vector.contract
+//  CHECK-SAME:     : vector<8xf32>, vector<4x8xf32> into vector<4xf32> } : vector<4x8xi1> -> vector<4xf32>
