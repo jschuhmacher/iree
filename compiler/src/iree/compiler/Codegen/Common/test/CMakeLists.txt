@@ -43,6 +43,7 @@ iree_lit_test_suite(
     "decompose_memref.mlir"
     "decompose_pack_unpack_ops.mlir"
     "decompose_softmax.mlir"
+    "drop_vector_unit_dims.mlir"
     "eliminate_empty_tensors.mlir"
     "emulate_16bit_float_arithmetic.mlir"
     "emulate_narrow_copysign_invalid.mlir"

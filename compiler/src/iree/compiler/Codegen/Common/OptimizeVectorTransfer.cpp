@@ -5,6 +5,7 @@
 // SPDX-License-Identifier: Apache-2.0 WITH LLVM-exception
 
 #include "iree/compiler/Codegen/Common/Passes.h"
+#include "iree/compiler/Codegen/Common/Transforms.h"
 #include "iree/compiler/Codegen/Utils/Utils.h"
 #include "llvm/Support/DebugLog.h"
 #include "mlir/Dialect/Affine/LoopUtils.h"
@@ -74,6 +75,7 @@ struct OptimizeVectorTransferPass final
     {
       RewritePatternSet patterns(&getContext());
       mlir::vector::populateCastAwayVectorLeadingOneDimPatterns(patterns);
+      populateMaskedContractionAccDimFirstPatterns(patterns, /*benefit=*/2);
       vector::ExtractOp::getCanonicalizationPatterns(patterns, &getContext());
       patterns.add<TransposeUnitDimToShapeCast>(&getContext());
       mlir::vector::populateDropInnerMostUnitDimsXferOpPatterns(patterns);

@@ -21,6 +21,7 @@
 #include "mlir/Dialect/MemRef/IR/MemRef.h"
 #include "mlir/Dialect/SCF/IR/SCF.h"
 #include "mlir/Dialect/Utils/StaticValueUtils.h"
+#include "mlir/Dialect/Vector/IR/VectorOps.h"
 
 #define DEBUG_TYPE "iree-codegen-common-transforms"
 
@@ -890,6 +891,104 @@ struct RemoveOptimizationBarrier final
 
 void populateRemoveOptimizationBarrierPatterns(RewritePatternSet &patterns) {
   patterns.insert<RemoveOptimizationBarrier>(patterns.getContext());
+}
+
+//===----------------------------------------------------------------------===//
+// Masked Contraction Iteration Order Patterns
+//===----------------------------------------------------------------------===//
+
+namespace {
+
+/// Reorders the iteration space of a masked vector.contract so that the
+/// iteration dimension of the accumulator's leading unit dimension comes first.
+/// The indexing maps and iterator types are permuted, and the mask, which spans
+/// the iteration space, is transposed to match. Only a unit dimension moves, so
+/// the transpose is a reshape.
+///
+/// Before:
+///   %r = vector.mask %m : vector<4x1x8xi1> -> vector<1x4xf32> {
+///     vector.contract {indexing_maps = [(d0, d1, d2) -> (d1, d2),
+///                                       (d0, d1, d2) -> (d0, d2),
+///                                       (d0, d1, d2) -> (d1, d0)],
+///                      iterator_types = [parallel, parallel, reduction]} ...
+///   }
+/// After:
+///   %t = vector.transpose %m, [1, 0, 2] : vector<4x1x8xi1> to vector<1x4x8xi1>
+///   %r = vector.mask %t : vector<1x4x8xi1> -> vector<1x4xf32> {
+///     vector.contract {indexing_maps = [(d0, d1, d2) -> (d0, d2),
+///                                       (d0, d1, d2) -> (d1, d2),
+///                                       (d0, d1, d2) -> (d0, d1)],
+///                      iterator_types = [parallel, parallel, reduction]} ...
+///   }
+struct MaskedContractionAccDimFirst final
+    : OpRewritePattern<vector::ContractionOp> {
+  using Base::Base;
+
+  LogicalResult matchAndRewrite(vector::ContractionOp contractOp,
+                                PatternRewriter &rewriter) const override {
+    auto maskableOp = cast<vector::MaskableOpInterface>(*contractOp);
+    if (!maskableOp.isMasked()) {
+      return rewriter.notifyMatchFailure(contractOp, "not masked");
+    }
+    auto accType = dyn_cast<VectorType>(contractOp.getAccType());
+    if (!accType || accType.getRank() == 0 || accType.getDimSize(0) != 1 ||
+        accType.getScalableDims()[0]) {
+      return rewriter.notifyMatchFailure(
+          contractOp, "accumulator has no leading fixed unit dimension");
+    }
+    SmallVector<AffineMap> indexingMaps = contractOp.getIndexingMapsArray();
+    int64_t accLeadingDim = indexingMaps[2].getDimPosition(0);
+    if (accLeadingDim == 0) {
+      return rewriter.notifyMatchFailure(contractOp,
+                                         "accumulator dimension already first");
+    }
+    SmallVector<Attribute> iteratorTypes =
+        llvm::to_vector(contractOp.getIteratorTypes());
+    if (!vector::isParallelIterator(iteratorTypes[accLeadingDim])) {
+      return rewriter.notifyMatchFailure(
+          contractOp, "accumulator dimension is not a parallel iteration");
+    }
+
+    // `permutation[newDim]` is the iteration dimension that moves to `newDim`.
+    SmallVector<int64_t> permutation = {accLeadingDim};
+    for (int64_t dim = 0, rank = iteratorTypes.size(); dim < rank; ++dim) {
+      if (dim != accLeadingDim) {
+        permutation.push_back(dim);
+      }
+    }
+    MLIRContext *ctx = rewriter.getContext();
+    AffineMap oldToNewDims =
+        inversePermutation(AffineMap::getPermutationMap(permutation, ctx));
+    SmallVector<AffineMap> newIndexingMaps = llvm::map_to_vector(
+        indexingMaps, [&](AffineMap map) { return map.compose(oldToNewDims); });
+    SmallVector<Attribute> newIteratorTypes = llvm::map_to_vector(
+        permutation, [&](int64_t dim) { return iteratorTypes[dim]; });
+
+    vector::MaskingOpInterface maskingOp = maskableOp.getMaskingOp();
+    OpBuilder::InsertionGuard guard(rewriter);
+    rewriter.setInsertionPoint(maskingOp);
+    Location loc = contractOp.getLoc();
+    Value newMask = vector::TransposeOp::create(
+        rewriter, loc, maskingOp.getMask(), permutation);
+    auto newContractOp = vector::ContractionOp::create(
+        rewriter, loc, contractOp.getLhs(), contractOp.getRhs(),
+        contractOp.getAcc(), rewriter.getAffineMapArrayAttr(newIndexingMaps),
+        rewriter.getArrayAttr(newIteratorTypes), contractOp.getKind(),
+        contractOp.getFastmath());
+    Value passthru =
+        maskingOp.hasPassthru() ? maskingOp.getPassthru() : Value();
+    Operation *newMaskingOp =
+        vector::maskOperation(rewriter, newContractOp, newMask, passthru);
+    rewriter.replaceOp(maskingOp, newMaskingOp->getResults());
+    return success();
+  }
+};
+
+} // namespace
+
+void populateMaskedContractionAccDimFirstPatterns(RewritePatternSet &patterns,
+                                                  PatternBenefit benefit) {
+  patterns.add<MaskedContractionAccDimFirst>(patterns.getContext(), benefit);
 }
 
 //===----------------------------------------------------------------------===//

@@ -186,6 +186,16 @@ void populateCollapseDestinationForallPatterns(RewritePatternSet &patterns);
 /// Populate patterns to remove optimization barriers.
 void populateRemoveOptimizationBarrierPatterns(RewritePatternSet &patterns);
 
+/// Populate a pattern that makes the iteration dimension behind the leading
+/// unit dimension of a masked vector.contract's accumulator its first
+/// iteration dimension. Add it with a higher `benefit` wherever
+/// `vector::populateCastAwayVectorLeadingOneDimPatterns` runs: casting away
+/// that accumulator dimension drops its iteration dimension but trims the
+/// leading dimension of the mask, which agree only when that iteration
+/// dimension comes first.
+void populateMaskedContractionAccDimFirstPatterns(RewritePatternSet &patterns,
+                                                  PatternBenefit benefit);
+
 } // namespace mlir::iree_compiler
 
 #endif // IREE_COMPILER_CODEGEN_COMMON_TRANSFORMS_H_
