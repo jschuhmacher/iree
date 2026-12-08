@@ -70,8 +70,9 @@ struct FuseElementWiseGenericOps : OpRewritePattern<linalg::GenericOp> {
           cast<linalg::LinalgOp>(fusedOp).getNumParallelLoops() ==
           cast<linalg::LinalgOp>(fusedOp).getNumLoops();
       for (auto [original, replacement] : fusionResult->replacements) {
+        bool isConsumerResult = original.getDefiningOp() == genericOp;
         rewriter.replaceUsesWithIf(original, replacement, [&](OpOperand &use) {
-          if (original.getDefiningOp() == genericOp) {
+          if (isConsumerResult) {
             return true;
           }
           return canTakeProducerUses && !isa<linalg::GenericOp>(use.getOwner());
